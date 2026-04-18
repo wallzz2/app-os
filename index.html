@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Jeferson Refrigeração</title>
+
+<style>
+body { font-family: Arial; background:#eef2f7; margin:0; }
+.header { background:#1e3a5f; color:white; padding:15px; text-align:center; }
+
+.container { padding:10px; }
+
+.card {
+  background:white;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:10px;
+}
+
+input, textarea {
+  width:100%;
+  padding:10px;
+  margin:5px 0;
+  border-radius:8px;
+  border:1px solid #ccc;
+}
+
+button {
+  width:100%;
+  padding:12px;
+  border:none;
+  border-radius:10px;
+  margin-top:5px;
+}
+
+.primary { background:#1e3a5f; color:white; }
+.success { background:#25d366; color:white; }
+.danger { background:#dc3545; color:white; }
+
+.item { display:flex; gap:5px; }
+
+.total { font-weight:bold; text-align:right; font-size:18px; }
+
+.listaOS {
+  background:#fff;
+  padding:10px;
+  border-radius:10px;
+  margin-top:5px;
+  border:1px solid #ddd;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+Jeferson Refrigeração e Climatização
+</div>
+
+<div class="container">
+
+<!-- BLOCO OS (COMEÇA ESCONDIDO) -->
+<div class="card" id="blocoOS" style="display:none;">
+<h3>OS: <span id="os"></span></h3>
+<input id="nome" placeholder="Nome do cliente">
+<input id="telefone" placeholder="Telefone">
+</div>
+
+<div class="card">
+<h3>Equipamento</h3>
+<input id="tipo" placeholder="Tipo">
+<input id="marca" placeholder="Marca">
+</div>
+
+<div class="card">
+<h3>Problema</h3>
+<textarea id="causa"></textarea>
+</div>
+
+<div class="card">
+<h3>Peças</h3>
+<div id="itens"></div>
+<button onclick="addItem()">+ Adicionar peça</button>
+</div>
+
+<div class="card">
+<h3>Mão de obra</h3>
+<input id="mao" type="number" oninput="calcTotal()">
+</div>
+
+<div class="card total">
+Total: R$ <span id="total">0.00</span>
+</div>
+
+<button class="primary" onclick="novaOS()">Nova OS</button>
+<button class="success" onclick="salvar()">Salvar</button>
+<button class="primary" onclick="gerarPDF()">Gerar PDF</button>
+
+<div class="card">
+<h3>Ordens de Serviço</h3>
+<div id="lista"></div>
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+
+let osAtual = null;
+const listaDiv = document.getElementById("lista");
+const blocoOS = document.getElementById("blocoOS");
+
+// GERAR NÚMERO
+function gerarNumero(){
+  let n = localStorage.getItem("numOS") || 1;
+  document.getElementById("os").innerText = n;
+  return Number(n);
+}
+
+// NOVA OS
+function novaOS(){
+  osAtual = null;
+
+  blocoOS.style.display = "block";
+
+  nome.value = "";
+  telefone.value = "";
+  tipo.value = "";
+  marca.value = "";
+  causa.value = "";
+  mao.value = "";
+  total.innerText = "0.00";
+  itens.innerHTML = "";
+
+  gerarNumero();
+}
+
+// ADICIONAR PEÇA
+function addItem(nomeVal="", valorVal=""){
+  const div = document.createElement("div");
+  div.className = "item";
+
+  div.innerHTML = `
+    <input placeholder="Peça" value="${nomeVal}">
+    <input type="number" placeholder="Valor" value="${valorVal}" oninput="calcTotal()">
+  `;
+
+  itens.appendChild(div);
+}
+
+// CALCULAR TOTAL
+function calcTotal(){
+  let t = 0;
+
+  document.querySelectorAll("#itens .item").forEach(i=>{
+    t += Number(i.children[1].value || 0);
+  });
+
+  t += Number(mao.value || 0);
+
+  total.innerText = t.toFixed(2);
+}
+
+// SALVAR
+function salvar(){
+  let lista = JSON.parse(localStorage.getItem("listaOS") || "[]");
+
+  if(!nome.value){
+    alert("Informe o nome do cliente");
+    return;
+  }
+
+  let numero = osAtual || gerarNumero();
+
+  let pecas = [];
+  document.querySelectorAll("#itens .item").forEach(i=>{
+    pecas.push({
+      nome: i.children[0].value,
+      valor: i.children[1].value
+    });
+  });
+
+  let titulo = nome.value + " - OS " + numero;
+
+  let dados = {
+    os: numero,
+    titulo: titulo,
+    nome: nome.value,
+    telefone: telefone.value,
+    tipo: tipo.value,
+    marca: marca.value,
+    causa: causa.value,
+    mao: mao.value,
+    total: total.innerText,
+    pecas: pecas
+  };
+
+  if(osAtual){
+    lista = lista.map(i => i.os == osAtual ? dados : i);
+  } else {
+    lista.push(dados);
+    localStorage.setItem("numOS", numero + 1);
+  }
+
+  localStorage.setItem("listaOS", JSON.stringify(lista));
+
+  carregarLista();
+  novaOS();
+}
+
+// LISTA
+function carregarLista(){
+  let lista = JSON.parse(localStorage.getItem("listaOS") || "[]");
+
+  listaDiv.innerHTML = "";
+
+  if(lista.length === 0){
+    listaDiv.innerHTML = "<p>Nenhuma OS cadastrada</p>";
+    return;
+  }
+
+  lista.forEach(i=>{
+    const item = document.createElement("div");
+    item.className = "listaOS";
+
+    item.innerHTML = `
+      <b>${i.titulo}</b> - R$ ${i.total}<br>
+      <button onclick="abrir(${i.os})">Abrir</button>
+      <button class="danger" onclick="excluir(${i.os})">Excluir</button>
+    `;
+
+    listaDiv.appendChild(item);
+  });
+}
+
+// ABRIR
+function abrir(num){
+  let lista = JSON.parse(localStorage.getItem("listaOS") || "[]");
+  let i = lista.find(x => x.os == num);
+
+  if(!i) return;
+
+  osAtual = num;
+
+  blocoOS.style.display = "block";
+
+  document.getElementById("os").innerText = i.os;
+  nome.value = i.nome;
+  telefone.value = i.telefone;
+  tipo.value = i.tipo;
+  marca.value = i.marca;
+  causa.value = i.causa;
+  mao.value = i.mao;
+  total.innerText = i.total;
+
+  itens.innerHTML = "";
+  i.pecas.forEach(p => addItem(p.nome, p.valor));
+}
+
+// EXCLUIR
+function excluir(num){
+  let lista = JSON.parse(localStorage.getItem("listaOS") || "[]");
+  lista = lista.filter(i => i.os != num);
+  localStorage.setItem("listaOS", JSON.stringify(lista));
+  carregarLista();
+}
+
+// PDF
+function gerarPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  let y = 10;
+
+  let titulo = nome.value + " - OS " + document.getElementById("os").innerText;
+
+  doc.setFontSize(14);
+  doc.text("JEFERSON REFRIGERAÇÃO E CLIMATIZAÇÃO", 10, y);
+
+  y += 10;
+  doc.setFontSize(12);
+  doc.text(titulo, 10, y);
+
+  y += 10;
+  doc.setFontSize(10);
+
+  doc.text("Telefone: " + telefone.value, 10, y);
+  y += 10;
+
+  doc.text("Tipo: " + tipo.value, 10, y);
+  y += 8;
+
+  doc.text("Marca: " + marca.value, 10, y);
+  y += 10;
+
+  doc.text("Problema:", 10, y);
+  y += 8;
+
+  let causaTexto = doc.splitTextToSize(causa.value, 180);
+  doc.text(causaTexto, 10, y);
+  y += causaTexto.length * 6 + 5;
+
+  doc.text("Peças:", 10, y);
+  y += 8;
+
+  document.querySelectorAll("#itens .item").forEach(i=>{
+    doc.text(i.children[0].value + " - R$ " + i.children[1].value, 10, y);
+    y += 6;
+  });
+
+  y += 5;
+
+  doc.text("Mão de obra: R$ " + (mao.value || "0"), 10, y);
+  y += 10;
+
+  doc.setFontSize(12);
+  doc.text("TOTAL: R$ " + total.innerText, 10, y);
+
+  doc.save(titulo + ".pdf");
+}
+
+// INICIALIZAÇÃO (COMEÇA LIMPO)
+blocoOS.style.display = "none";
+carregarLista();
+
+</script>
+
+</body>
+</html>
